@@ -1,0 +1,55 @@
+# ===== 构建输出 =====
+build/
+cmake-build-*/
+out/
+Debug/
+Release/
+
+# ===== Qt Creator 本地配置 =====
+.qtcreator/
+CMakeLists.txt.user
+CMakeLists.txt.user.*
+*.user
+*.user.*
+
+# ===== CMake 生成文件 =====
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+install_manifest.txt
+Makefile
+*.ninja
+.ninja_deps
+.ninja_log
+Testing/
+*_autogen/
+
+# ===== 编译产物 =====
+*.o
+*.obj
+*.lo
+*.slo
+*.pch
+*.gch
+*.exe
+*.dll
+*.lib
+*.a
+*.so
+*.so.*
+*.dylib
+*.elf
+*.hex
+*.bin
+*.map
+
+# ===== 编辑器 / 系统 =====
+*.autosave
+*.bak
+*~
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
