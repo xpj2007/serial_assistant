@@ -12,17 +12,27 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets SerialPort Charts)
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets SerialPort Charts)
 
-set(PROJECT_SOURCES
-        main.cpp
-        widget.cpp
-        widget.h
-        widget.ui
+# ============================ 核心模块（无界面）============================
+# core/ 下的三个模块编成一个静态库：算法与界面解耦，界面程序只做编排
+add_library(serial_core STATIC
         core/bytecodec.cpp
         core/bytecodec.h
         core/frameprotocol.cpp
         core/frameprotocol.h
         core/wavechart.cpp
         core/wavechart.h
+)
+target_include_directories(serial_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/core)
+target_link_libraries(serial_core PUBLIC
+        Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::Charts
+)
+
+set(PROJECT_SOURCES
+        main.cpp
+        widget.cpp
+        widget.h
+        widget.ui
 )
 
 if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
@@ -48,10 +58,12 @@ else()
     endif()
 endif()
 
-target_link_libraries(SerialAssistant PRIVATE Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::SerialPort Qt${QT_VERSION_MAJOR}::Charts)
-
-# 模块化后的自建组件（core/ 下）统一用 #include "xxx.h" 引用
-target_include_directories(SerialAssistant PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/core)
+target_link_libraries(SerialAssistant PRIVATE
+        serial_core
+        Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::SerialPort
+        Qt${QT_VERSION_MAJOR}::Charts
+)
 
 # Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1.
 # If you are developing for iOS or macOS you should consider setting an
