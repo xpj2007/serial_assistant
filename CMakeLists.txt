@@ -17,6 +17,8 @@ set(PROJECT_SOURCES
         widget.cpp
         widget.h
         widget.ui
+        core/bytecodec.cpp
+        core/bytecodec.h
 )
 
 if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
@@ -43,6 +45,9 @@ else()
 endif()
 
 target_link_libraries(SerialAssistant PRIVATE Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::SerialPort Qt${QT_VERSION_MAJOR}::Charts)
+
+# 模块化后的自建组件（core/ 下）统一用 #include "xxx.h" 引用
+target_include_directories(SerialAssistant PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/core)
 
 # Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1.
 # If you are developing for iOS or macOS you should consider setting an
