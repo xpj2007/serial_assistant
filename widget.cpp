@@ -18,16 +18,6 @@ constexpr int kMinAxisSpan       = 1;       // Y 轴允许的最小跨度
 constexpr int kAxisSpanPadding   = 2;       // 自动拉开 Y 轴时额外留出的量
 
 /*============================ 定时发送参数 ==============================*/
-// 最小间隔由实测确定（115200 回环、7 字节帧、连续长跑）：
-//   间隔 10ms / 20ms -> 达成率 99.9%
-//   间隔  8ms        -> 99.9%
-//   间隔  7ms        -> 100.0%（142.8 次/秒，连跑 15 秒零漂移）
-//   间隔  6ms        -> 95.4%
-//   间隔  5ms        -> 前 3 秒达标，之后衰减到 77%
-//   间隔  2ms / 1ms  -> 27% / 14%，且写缓冲会卡顿
-// 根因是 Windows 默认定时精度 15.6ms，小于该值时靠自适应补发；
-// 而单次写入链路的可持续吞吐上限约 143 次/秒，所以 7ms 是既最快又稳的取值。
-// 若要更高吞吐，只能改成 bytesWritten 驱动的流水线模式（实测可达 1667 次/秒）。
 constexpr int kTxMinIntervalMs   = 7;       // 最小定时发送间隔（毫秒）
 constexpr int kTxEchoIntervalMs  = 100;     // 高速发送时回显的汇总周期
 constexpr int kTxMaxPendingBytes = 2048;    // 写缓冲背压阈值（115200 下约 180ms）
@@ -168,6 +158,8 @@ Widget::Widget(QWidget *parent)
 
     // 5.# 图表与鼠标游标
     m_chart.init(ui->waveView);
+    // 初始 Y 轴范围以界面上的 YMin/YMax 为准，避免图与控件显示不一致
+    m_chart.setYRange(ui->YminCount->value(), ui->YmaxCount->value());
     ui->waveView->viewport()->installEventFilter(this);
 
     // 6.# 接收区限制行数：高速收发时避免文本无限增长拖慢界面

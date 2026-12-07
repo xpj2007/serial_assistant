@@ -14,556 +14,6 @@
    <string>SerialAssistant</string>
   </property>
   <layout class="QGridLayout" name="gridLayout_4">
-   <item row="0" column="0">
-    <widget class="QTabWidget" name="tabWidget">
-     <property name="minimumSize">
-      <size>
-       <width>800</width>
-       <height>650</height>
-      </size>
-     </property>
-     <property name="styleSheet">
-      <string notr="true">/* 选项卡页面区域：纯灰色 + 无边框凸起 */
-QTabWidget::pane {
-    background-color: #E0E0E0; /* 纯浅灰色（可改深浅） */
-    border: 1px solid #BBBBBB;  /* 细边框，颜色比背景稍深 */
-    border-radius: 2px;         /* 轻微圆角，更精致 */
-}
-
-/* 标签栏：纯灰色配合背景 */
-QTabBar::tab {
-    background-color: #F0F0F0;
-    border: 1px solid #BBBBBB;
-    border-bottom: none; /* 隐藏下边框与页面衔接 */
-    padding: 4px 10px;
-}
-QTabBar::tab:selected {
-    background-color: #E0E0E0; /* 与页面背景融为一体 */
-}</string>
-     </property>
-     <property name="currentIndex">
-      <number>0</number>
-     </property>
-     <widget class="QWidget" name="Text">
-      <attribute name="title">
-       <string> Text </string>
-      </attribute>
-      <layout class="QGridLayout" name="gridLayout_2">
-       <item row="0" column="0">
-        <layout class="QVBoxLayout" name="verticalLayout">
-         <item>
-          <widget class="QPlainTextEdit" name="TextRxEdit">
-           <property name="minimumSize">
-            <size>
-             <width>783</width>
-             <height>400</height>
-            </size>
-           </property>
-           <property name="readOnly">
-            <bool>true</bool>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <layout class="QHBoxLayout" name="horizontalLayout">
-           <item>
-            <spacer name="horizontalSpacer">
-             <property name="orientation">
-              <enum>Qt::Orientation::Horizontal</enum>
-             </property>
-             <property name="sizeHint" stdset="0">
-              <size>
-               <width>568</width>
-               <height>20</height>
-              </size>
-             </property>
-            </spacer>
-           </item>
-           <item>
-            <widget class="QPushButton" name="ClearTextTxBt">
-             <property name="minimumSize">
-              <size>
-               <width>90</width>
-               <height>40</height>
-              </size>
-             </property>
-             <property name="maximumSize">
-              <size>
-               <width>90</width>
-               <height>40</height>
-              </size>
-             </property>
-             <property name="font">
-              <font>
-               <pointsize>9</pointsize>
-              </font>
-             </property>
-             <property name="styleSheet">
-              <string notr="true">QPushButton {
-    background-color: #999999;
-    color: white;
-    border: none;
-    padding: 6px 14px;
-
-    border-top: 2px solid #bbbbbb;
-    border-left: 2px solid #bbbbbb;
-    border-right: 2px solid #777777;
-    border-bottom: 2px solid #777777;
-}
-
-QPushButton:hover {
-    background-color: #aaaaaa;
-}
-
-QPushButton:pressed {
-    background-color: #888888;
-    border-top: 2px solid #777777;
-    border-left: 2px solid #777777;
-    border-right: 2px solid #bbbbbb;
-    border-bottom: 2px solid #bbbbbb;
-}</string>
-             </property>
-             <property name="text">
-              <string>清空接收区</string>
-             </property>
-            </widget>
-           </item>
-          </layout>
-         </item>
-        </layout>
-       </item>
-       <item row="1" column="0">
-        <layout class="QVBoxLayout" name="verticalLayout_2">
-         <item>
-          <widget class="QTextEdit" name="TextTxEdit">
-           <property name="minimumSize">
-            <size>
-             <width>783</width>
-             <height>100</height>
-            </size>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <layout class="QHBoxLayout" name="horizontalLayout_3">
-           <item>
-            <spacer name="horizontalSpacer_2">
-             <property name="orientation">
-              <enum>Qt::Orientation::Horizontal</enum>
-             </property>
-             <property name="sizeHint" stdset="0">
-              <size>
-               <width>40</width>
-               <height>20</height>
-              </size>
-             </property>
-            </spacer>
-           </item>
-           <item>
-            <layout class="QHBoxLayout" name="horizontalLayout_2">
-             <item>
-              <widget class="QPushButton" name="TextSendRxBt">
-               <property name="minimumSize">
-                <size>
-                 <width>90</width>
-                 <height>40</height>
-                </size>
-               </property>
-               <property name="maximumSize">
-                <size>
-                 <width>90</width>
-                 <height>40</height>
-                </size>
-               </property>
-               <property name="font">
-                <font>
-                 <pointsize>9</pointsize>
-                </font>
-               </property>
-               <property name="styleSheet">
-                <string notr="true">QPushButton {
-    background-color: #999999;
-    color: white;
-    border: none;
-    padding: 6px 14px;
-
-    border-top: 2px solid #bbbbbb;
-    border-left: 2px solid #bbbbbb;
-    border-right: 2px solid #777777;
-    border-bottom: 2px solid #777777;
-}
-
-QPushButton:hover {
-    background-color: #aaaaaa;
-}
-
-QPushButton:pressed {
-    background-color: #888888;
-    border-top: 2px solid #777777;
-    border-left: 2px solid #777777;
-    border-right: 2px solid #bbbbbb;
-    border-bottom: 2px solid #bbbbbb;
-}</string>
-               </property>
-               <property name="text">
-                <string>发送</string>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QPushButton" name="ClearTextRxBt">
-               <property name="minimumSize">
-                <size>
-                 <width>90</width>
-                 <height>40</height>
-                </size>
-               </property>
-               <property name="maximumSize">
-                <size>
-                 <width>90</width>
-                 <height>40</height>
-                </size>
-               </property>
-               <property name="font">
-                <font>
-                 <pointsize>9</pointsize>
-                </font>
-               </property>
-               <property name="styleSheet">
-                <string notr="true">QPushButton {
-    background-color: #999999;
-    color: white;
-    border: none;
-    padding: 6px 14px;
-
-    border-top: 2px solid #bbbbbb;
-    border-left: 2px solid #bbbbbb;
-    border-right: 2px solid #777777;
-    border-bottom: 2px solid #777777;
-}
-
-QPushButton:hover {
-    background-color: #aaaaaa;
-}
-
-QPushButton:pressed {
-    background-color: #888888;
-    border-top: 2px solid #777777;
-    border-left: 2px solid #777777;
-    border-right: 2px solid #bbbbbb;
-    border-bottom: 2px solid #bbbbbb;
-}</string>
-               </property>
-               <property name="text">
-                <string>清空发送区</string>
-               </property>
-              </widget>
-             </item>
-            </layout>
-           </item>
-          </layout>
-         </item>
-        </layout>
-       </item>
-      </layout>
-     </widget>
-     <widget class="QWidget" name="Chart">
-      <attribute name="title">
-       <string>Chart</string>
-      </attribute>
-      <layout class="QGridLayout" name="gridLayout_5">
-       <item row="0" column="0">
-        <widget class="QChartView" name="waveView">
-         <property name="minimumSize">
-          <size>
-           <width>0</width>
-           <height>420</height>
-          </size>
-         </property>
-        </widget>
-       </item>
-       <item row="1" column="0">
-        <layout class="QHBoxLayout" name="horizontalLayout_6">
-         <item>
-          <widget class="QPlainTextEdit" name="ChartRxEdit">
-           <property name="minimumSize">
-            <size>
-             <width>0</width>
-             <height>180</height>
-            </size>
-           </property>
-           <property name="maximumSize">
-            <size>
-             <width>16777215</width>
-             <height>180</height>
-            </size>
-           </property>
-           <property name="readOnly">
-            <bool>true</bool>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <layout class="QHBoxLayout" name="horizontalLayout_5">
-           <item>
-            <layout class="QVBoxLayout" name="verticalLayout_6">
-             <item>
-              <widget class="QPushButton" name="ClearChartBt">
-               <property name="minimumSize">
-                <size>
-                 <width>90</width>
-                 <height>40</height>
-                </size>
-               </property>
-               <property name="maximumSize">
-                <size>
-                 <width>90</width>
-                 <height>40</height>
-                </size>
-               </property>
-               <property name="font">
-                <font>
-                 <pointsize>9</pointsize>
-                </font>
-               </property>
-               <property name="styleSheet">
-                <string notr="true">QPushButton {
-    background-color: #999999;
-    color: white;
-    border: none;
-    padding: 6px 14px;
-
-    border-top: 2px solid #bbbbbb;
-    border-left: 2px solid #bbbbbb;
-    border-right: 2px solid #777777;
-    border-bottom: 2px solid #777777;
-}
-
-QPushButton:hover {
-    background-color: #aaaaaa;
-}
-
-QPushButton:pressed {
-    background-color: #888888;
-    border-top: 2px solid #777777;
-    border-left: 2px solid #777777;
-    border-right: 2px solid #bbbbbb;
-    border-bottom: 2px solid #bbbbbb;
-}</string>
-               </property>
-               <property name="text">
-                <string>清空图像区</string>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QPushButton" name="ClearChartRxBt">
-               <property name="minimumSize">
-                <size>
-                 <width>90</width>
-                 <height>40</height>
-                </size>
-               </property>
-               <property name="maximumSize">
-                <size>
-                 <width>90</width>
-                 <height>40</height>
-                </size>
-               </property>
-               <property name="font">
-                <font>
-                 <pointsize>9</pointsize>
-                </font>
-               </property>
-               <property name="styleSheet">
-                <string notr="true">QPushButton {
-    background-color: #999999;
-    color: white;
-    border: none;
-    padding: 6px 14px;
-
-    border-top: 2px solid #bbbbbb;
-    border-left: 2px solid #bbbbbb;
-    border-right: 2px solid #777777;
-    border-bottom: 2px solid #777777;
-}
-
-QPushButton:hover {
-    background-color: #aaaaaa;
-}
-
-QPushButton:pressed {
-    background-color: #888888;
-    border-top: 2px solid #777777;
-    border-left: 2px solid #777777;
-    border-right: 2px solid #bbbbbb;
-    border-bottom: 2px solid #bbbbbb;
-}</string>
-               </property>
-               <property name="text">
-                <string>清空数据区</string>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QPushButton" name="ClearChartChangeBt">
-               <property name="minimumSize">
-                <size>
-                 <width>90</width>
-                 <height>40</height>
-                </size>
-               </property>
-               <property name="maximumSize">
-                <size>
-                 <width>90</width>
-                 <height>40</height>
-                </size>
-               </property>
-               <property name="font">
-                <font>
-                 <pointsize>9</pointsize>
-                </font>
-               </property>
-               <property name="styleSheet">
-                <string notr="true">QPushButton {
-    background-color: #999999;
-    color: white;
-    border: none;
-    padding: 6px 14px;
-
-    border-top: 2px solid #bbbbbb;
-    border-left: 2px solid #bbbbbb;
-    border-right: 2px solid #777777;
-    border-bottom: 2px solid #777777;
-}
-
-QPushButton:hover {
-    background-color: #aaaaaa;
-}
-
-QPushButton:pressed {
-    background-color: #888888;
-    border-top: 2px solid #777777;
-    border-left: 2px solid #777777;
-    border-right: 2px solid #bbbbbb;
-    border-bottom: 2px solid #bbbbbb;
-}</string>
-               </property>
-               <property name="text">
-                <string>清空计算区</string>
-               </property>
-              </widget>
-             </item>
-            </layout>
-           </item>
-           <item>
-            <layout class="QVBoxLayout" name="verticalLayout_7">
-             <item>
-              <widget class="QLineEdit" name="ChartRealTimXYEdit">
-               <property name="minimumSize">
-                <size>
-                 <width>200</width>
-                 <height>30</height>
-                </size>
-               </property>
-               <property name="maximumSize">
-                <size>
-                 <width>200</width>
-                 <height>30</height>
-                </size>
-               </property>
-               <property name="readOnly">
-                <bool>true</bool>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QPlainTextEdit" name="ChartXYEdit">
-               <property name="minimumSize">
-                <size>
-                 <width>200</width>
-                 <height>140</height>
-                </size>
-               </property>
-               <property name="maximumSize">
-                <size>
-                 <width>200</width>
-                 <height>140</height>
-                </size>
-               </property>
-               <property name="readOnly">
-                <bool>true</bool>
-               </property>
-              </widget>
-             </item>
-            </layout>
-           </item>
-          </layout>
-         </item>
-        </layout>
-       </item>
-      </layout>
-     </widget>
-     <widget class="QWidget" name="tab">
-      <attribute name="title">
-       <string>有话说</string>
-      </attribute>
-      <layout class="QGridLayout" name="gridLayout_6">
-       <item row="0" column="0">
-        <widget class="QLabel" name="label_18">
-         <property name="font">
-          <font>
-           <pointsize>25</pointsize>
-           <bold>true</bold>
-          </font>
-         </property>
-         <property name="text">
-          <string>自制串口助手</string>
-         </property>
-         <property name="alignment">
-          <set>Qt::AlignmentFlag::AlignCenter</set>
-         </property>
-        </widget>
-       </item>
-       <item row="1" column="0">
-        <widget class="QTextBrowser" name="textBrowser">
-         <property name="html">
-          <string>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
-&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;meta charset=&quot;utf-8&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
-p, li { white-space: pre-wrap; }
-hr { height: 1px; border-width: 0; }
-li.unchecked::marker { content: &quot;\2610&quot;; }
-li.checked::marker { content: &quot;\2612&quot;; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'Microsoft YaHei UI'; font-size:9pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; font-size:12pt;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; font-size:12pt;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; font-size:12pt;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-size:12pt;&quot;&gt;	注意：绘图需用数据帧格式且仅支持单通道绘图，有效数据长度设置需要正确 例：uint16_t：2&lt;/span&gt;&lt;/p&gt;
-&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; font-size:12pt;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-size:12pt;&quot;&gt;	数据帧仅支持HEX格式&lt;/span&gt;&lt;/p&gt;
-&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; font-size:12pt;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-size:12pt;&quot;&gt;	数据帧格式：帧头+有效数据长度+ 有效数据+校验+帧尾&lt;/span&gt;&lt;/p&gt;
-&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; font-size:12pt;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-size:12pt;&quot;&gt;	数据分割：(uint16_t)0xABCD -&amp;gt; (uint8_t)0xCD,0xAB      （采用小端接收）&lt;/span&gt;&lt;/p&gt;
-&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; font-size:12pt;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-size:12pt;&quot;&gt;	普通收发采用计时的方式防拆包，传输数据极快的使用数据帧的方式更好&lt;/span&gt;&lt;/p&gt;
-&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; font-size:12pt;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; font-size:12pt;&quot;&gt;&lt;br /&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;	版本号：1.1.0&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;	作者：（T_T）&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;	简介：初学者自制串口助手，如有建议请联系作者&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;	版本介绍：修复了上个版本的波特率和校验位选择出错的BUG，&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;	                 添加画图缓存区（1000）,便于放大和缩小图像，&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;	                 X轴修改为会随时间变化&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;	                 关联数据帧和画图与输出方式，优化体验&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-         </property>
-        </widget>
-       </item>
-      </layout>
-     </widget>
-    </widget>
-   </item>
    <item row="0" column="1">
     <widget class="QTabWidget" name="tabWidget_2">
      <property name="minimumSize">
@@ -1450,6 +900,9 @@ QPushButton:pressed {
                <height>40</height>
               </size>
              </property>
+             <property name="toolTip">
+              <string>定时发送间隔（毫秒），最小 7ms（更小会因系统时钟精度而掉速）</string>
+             </property>
              <property name="minimum">
               <number>7</number>
              </property>
@@ -1458,9 +911,6 @@ QPushButton:pressed {
              </property>
              <property name="value">
               <number>100</number>
-             </property>
-             <property name="toolTip">
-              <string>定时发送间隔（毫秒），最小 7ms（更小会因系统时钟精度而掉速）</string>
              </property>
             </widget>
            </item>
@@ -1851,7 +1301,7 @@ QPushButton:pressed {
               <double>1000000000000.000000000000000</double>
              </property>
              <property name="value">
-              <double>4100.000000000000000</double>
+              <double>100.000000000000000</double>
              </property>
             </widget>
            </item>
@@ -2156,6 +1606,498 @@ QPushButton:pressed {
             <string>关闭串口</string>
            </property>
           </widget>
+         </item>
+        </layout>
+       </item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+   <item row="0" column="0">
+    <widget class="QTabWidget" name="tabWidget">
+     <property name="minimumSize">
+      <size>
+       <width>800</width>
+       <height>650</height>
+      </size>
+     </property>
+     <property name="styleSheet">
+      <string notr="true">/* 选项卡页面区域：纯灰色 + 无边框凸起 */
+QTabWidget::pane {
+    background-color: #E0E0E0; /* 纯浅灰色（可改深浅） */
+    border: 1px solid #BBBBBB;  /* 细边框，颜色比背景稍深 */
+    border-radius: 2px;         /* 轻微圆角，更精致 */
+}
+
+/* 标签栏：纯灰色配合背景 */
+QTabBar::tab {
+    background-color: #F0F0F0;
+    border: 1px solid #BBBBBB;
+    border-bottom: none; /* 隐藏下边框与页面衔接 */
+    padding: 4px 10px;
+}
+QTabBar::tab:selected {
+    background-color: #E0E0E0; /* 与页面背景融为一体 */
+}</string>
+     </property>
+     <property name="currentIndex">
+      <number>0</number>
+     </property>
+     <widget class="QWidget" name="Text">
+      <attribute name="title">
+       <string> Text </string>
+      </attribute>
+      <layout class="QGridLayout" name="gridLayout_2">
+       <item row="0" column="0">
+        <layout class="QVBoxLayout" name="verticalLayout">
+         <item>
+          <widget class="QPlainTextEdit" name="TextRxEdit">
+           <property name="minimumSize">
+            <size>
+             <width>783</width>
+             <height>400</height>
+            </size>
+           </property>
+           <property name="readOnly">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <layout class="QHBoxLayout" name="horizontalLayout">
+           <item>
+            <spacer name="horizontalSpacer">
+             <property name="orientation">
+              <enum>Qt::Orientation::Horizontal</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>568</width>
+               <height>20</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+           <item>
+            <widget class="QPushButton" name="ClearTextTxBt">
+             <property name="minimumSize">
+              <size>
+               <width>90</width>
+               <height>40</height>
+              </size>
+             </property>
+             <property name="maximumSize">
+              <size>
+               <width>90</width>
+               <height>40</height>
+              </size>
+             </property>
+             <property name="font">
+              <font>
+               <pointsize>9</pointsize>
+              </font>
+             </property>
+             <property name="styleSheet">
+              <string notr="true">QPushButton {
+    background-color: #999999;
+    color: white;
+    border: none;
+    padding: 6px 14px;
+
+    border-top: 2px solid #bbbbbb;
+    border-left: 2px solid #bbbbbb;
+    border-right: 2px solid #777777;
+    border-bottom: 2px solid #777777;
+}
+
+QPushButton:hover {
+    background-color: #aaaaaa;
+}
+
+QPushButton:pressed {
+    background-color: #888888;
+    border-top: 2px solid #777777;
+    border-left: 2px solid #777777;
+    border-right: 2px solid #bbbbbb;
+    border-bottom: 2px solid #bbbbbb;
+}</string>
+             </property>
+             <property name="text">
+              <string>清空接收区</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+        </layout>
+       </item>
+       <item row="1" column="0">
+        <layout class="QVBoxLayout" name="verticalLayout_2">
+         <item>
+          <widget class="QTextEdit" name="TextTxEdit">
+           <property name="minimumSize">
+            <size>
+             <width>783</width>
+             <height>100</height>
+            </size>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <layout class="QHBoxLayout" name="horizontalLayout_3">
+           <item>
+            <spacer name="horizontalSpacer_2">
+             <property name="orientation">
+              <enum>Qt::Orientation::Horizontal</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>40</width>
+               <height>20</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+           <item>
+            <layout class="QHBoxLayout" name="horizontalLayout_2">
+             <item>
+              <widget class="QPushButton" name="TextSendRxBt">
+               <property name="minimumSize">
+                <size>
+                 <width>90</width>
+                 <height>40</height>
+                </size>
+               </property>
+               <property name="maximumSize">
+                <size>
+                 <width>90</width>
+                 <height>40</height>
+                </size>
+               </property>
+               <property name="font">
+                <font>
+                 <pointsize>9</pointsize>
+                </font>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">QPushButton {
+    background-color: #999999;
+    color: white;
+    border: none;
+    padding: 6px 14px;
+
+    border-top: 2px solid #bbbbbb;
+    border-left: 2px solid #bbbbbb;
+    border-right: 2px solid #777777;
+    border-bottom: 2px solid #777777;
+}
+
+QPushButton:hover {
+    background-color: #aaaaaa;
+}
+
+QPushButton:pressed {
+    background-color: #888888;
+    border-top: 2px solid #777777;
+    border-left: 2px solid #777777;
+    border-right: 2px solid #bbbbbb;
+    border-bottom: 2px solid #bbbbbb;
+}</string>
+               </property>
+               <property name="text">
+                <string>发送</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="ClearTextRxBt">
+               <property name="minimumSize">
+                <size>
+                 <width>90</width>
+                 <height>40</height>
+                </size>
+               </property>
+               <property name="maximumSize">
+                <size>
+                 <width>90</width>
+                 <height>40</height>
+                </size>
+               </property>
+               <property name="font">
+                <font>
+                 <pointsize>9</pointsize>
+                </font>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">QPushButton {
+    background-color: #999999;
+    color: white;
+    border: none;
+    padding: 6px 14px;
+
+    border-top: 2px solid #bbbbbb;
+    border-left: 2px solid #bbbbbb;
+    border-right: 2px solid #777777;
+    border-bottom: 2px solid #777777;
+}
+
+QPushButton:hover {
+    background-color: #aaaaaa;
+}
+
+QPushButton:pressed {
+    background-color: #888888;
+    border-top: 2px solid #777777;
+    border-left: 2px solid #777777;
+    border-right: 2px solid #bbbbbb;
+    border-bottom: 2px solid #bbbbbb;
+}</string>
+               </property>
+               <property name="text">
+                <string>清空发送区</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+          </layout>
+         </item>
+        </layout>
+       </item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="Chart">
+      <attribute name="title">
+       <string>Chart</string>
+      </attribute>
+      <layout class="QGridLayout" name="gridLayout_5">
+       <item row="0" column="0">
+        <widget class="QChartView" name="waveView">
+         <property name="minimumSize">
+          <size>
+           <width>0</width>
+           <height>420</height>
+          </size>
+         </property>
+        </widget>
+       </item>
+       <item row="1" column="0">
+        <layout class="QHBoxLayout" name="horizontalLayout_6">
+         <item>
+          <widget class="QPlainTextEdit" name="ChartRxEdit">
+           <property name="minimumSize">
+            <size>
+             <width>0</width>
+             <height>180</height>
+            </size>
+           </property>
+           <property name="maximumSize">
+            <size>
+             <width>16777215</width>
+             <height>180</height>
+            </size>
+           </property>
+           <property name="readOnly">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <layout class="QHBoxLayout" name="horizontalLayout_5">
+           <item>
+            <layout class="QVBoxLayout" name="verticalLayout_6">
+             <item>
+              <widget class="QPushButton" name="ClearChartBt">
+               <property name="minimumSize">
+                <size>
+                 <width>90</width>
+                 <height>40</height>
+                </size>
+               </property>
+               <property name="maximumSize">
+                <size>
+                 <width>90</width>
+                 <height>40</height>
+                </size>
+               </property>
+               <property name="font">
+                <font>
+                 <pointsize>9</pointsize>
+                </font>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">QPushButton {
+    background-color: #999999;
+    color: white;
+    border: none;
+    padding: 6px 14px;
+
+    border-top: 2px solid #bbbbbb;
+    border-left: 2px solid #bbbbbb;
+    border-right: 2px solid #777777;
+    border-bottom: 2px solid #777777;
+}
+
+QPushButton:hover {
+    background-color: #aaaaaa;
+}
+
+QPushButton:pressed {
+    background-color: #888888;
+    border-top: 2px solid #777777;
+    border-left: 2px solid #777777;
+    border-right: 2px solid #bbbbbb;
+    border-bottom: 2px solid #bbbbbb;
+}</string>
+               </property>
+               <property name="text">
+                <string>清空图像区</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="ClearChartRxBt">
+               <property name="minimumSize">
+                <size>
+                 <width>90</width>
+                 <height>40</height>
+                </size>
+               </property>
+               <property name="maximumSize">
+                <size>
+                 <width>90</width>
+                 <height>40</height>
+                </size>
+               </property>
+               <property name="font">
+                <font>
+                 <pointsize>9</pointsize>
+                </font>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">QPushButton {
+    background-color: #999999;
+    color: white;
+    border: none;
+    padding: 6px 14px;
+
+    border-top: 2px solid #bbbbbb;
+    border-left: 2px solid #bbbbbb;
+    border-right: 2px solid #777777;
+    border-bottom: 2px solid #777777;
+}
+
+QPushButton:hover {
+    background-color: #aaaaaa;
+}
+
+QPushButton:pressed {
+    background-color: #888888;
+    border-top: 2px solid #777777;
+    border-left: 2px solid #777777;
+    border-right: 2px solid #bbbbbb;
+    border-bottom: 2px solid #bbbbbb;
+}</string>
+               </property>
+               <property name="text">
+                <string>清空数据区</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="ClearChartChangeBt">
+               <property name="minimumSize">
+                <size>
+                 <width>90</width>
+                 <height>40</height>
+                </size>
+               </property>
+               <property name="maximumSize">
+                <size>
+                 <width>90</width>
+                 <height>40</height>
+                </size>
+               </property>
+               <property name="font">
+                <font>
+                 <pointsize>9</pointsize>
+                </font>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">QPushButton {
+    background-color: #999999;
+    color: white;
+    border: none;
+    padding: 6px 14px;
+
+    border-top: 2px solid #bbbbbb;
+    border-left: 2px solid #bbbbbb;
+    border-right: 2px solid #777777;
+    border-bottom: 2px solid #777777;
+}
+
+QPushButton:hover {
+    background-color: #aaaaaa;
+}
+
+QPushButton:pressed {
+    background-color: #888888;
+    border-top: 2px solid #777777;
+    border-left: 2px solid #777777;
+    border-right: 2px solid #bbbbbb;
+    border-bottom: 2px solid #bbbbbb;
+}</string>
+               </property>
+               <property name="text">
+                <string>清空计算区</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <layout class="QVBoxLayout" name="verticalLayout_7">
+             <item>
+              <widget class="QLineEdit" name="ChartRealTimXYEdit">
+               <property name="minimumSize">
+                <size>
+                 <width>200</width>
+                 <height>30</height>
+                </size>
+               </property>
+               <property name="maximumSize">
+                <size>
+                 <width>200</width>
+                 <height>30</height>
+                </size>
+               </property>
+               <property name="readOnly">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPlainTextEdit" name="ChartXYEdit">
+               <property name="minimumSize">
+                <size>
+                 <width>200</width>
+                 <height>140</height>
+                </size>
+               </property>
+               <property name="maximumSize">
+                <size>
+                 <width>200</width>
+                 <height>140</height>
+                </size>
+               </property>
+               <property name="readOnly">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+          </layout>
          </item>
         </layout>
        </item>
