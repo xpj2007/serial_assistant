@@ -21,6 +21,8 @@ set(PROJECT_SOURCES
         core/bytecodec.h
         core/frameprotocol.cpp
         core/frameprotocol.h
+        core/wavechart.cpp
+        core/wavechart.h
 )
 
 if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
