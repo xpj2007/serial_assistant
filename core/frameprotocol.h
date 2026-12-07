@@ -42,6 +42,8 @@ public:
 class FrameParser
 {
 public:
+    static constexpr int kDroppedKeep = 32;         // 诊断信息最多保留的字节数
+
     FrameParser() = default;
 
     void setFormat(const FrameFormat &format);
@@ -52,12 +54,21 @@ public:
 
     // 追加新收到的字节，返回本次切出的所有校验通过的完整帧
     QList<QByteArray> feed(const QByteArray &chunk);
+    // 同上，同时输出本次被丢弃的字节数（用于界面提示"为什么没收到"）
+    QList<QByteArray> feed(const QByteArray &chunk, int *droppedBytes);
+
+    // 最近一次 feed 中被丢弃的字节（最多 kDroppedKeep 个），供诊断显示
+    QByteArray lastDroppedBytes() const { return m_lastDropped; }
 
 private:
     bool isValidFrame(const QByteArray &frame) const;
+    void noteDrop(const QByteArray &bytes);
 
     FrameFormat m_format;
     QByteArray  m_buffer;
+
+    QByteArray  m_lastDropped;                      // 本次 feed 丢弃的字节（截断）
+    int         m_droppedThisFeed = 0;              // 本次 feed 丢弃的字节数
 };
 
 #endif // CORE_FRAMEPROTOCOL_H

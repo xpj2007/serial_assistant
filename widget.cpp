@@ -248,6 +248,9 @@ void Widget::openSerial()
     applySerialSettings();
     applyFrameFormat();
 
+    // 每次打开都是新一轮，重新给一次乱码提示的机会
+    m_frameDropReported = false;
+
     if (m_serial->open(QIODevice::ReadWrite)) {
         setFrameSettingsEnabled(false);     // 采集期间不允许修改帧格式
         ui->TextRxEdit->appendPlainText("[串口打开]");
@@ -296,11 +299,33 @@ void Widget::handlePlainData(const QByteArray &chunk)
 
 void Widget::handleFrames(const QByteArray &chunk)
 {
-    const QList<QByteArray> frames = m_parser.feed(chunk);
+    int droppedBytes = 0;
+    const QList<QByteArray> frames = m_parser.feed(chunk, &droppedBytes);
+
+    // 收到好帧就复位"乱码提示"，下一轮乱码才会再提示一次
+    if (!frames.isEmpty()) {
+        m_frameDropReported = false;
+    } else if (droppedBytes > 0 && !m_frameDropReported) {
+        m_frameDropReported = true;
+        reportFrameDrop();
+    }
+
     for (const QByteArray &frame : frames) {
         ui->TextRxEdit->appendPlainText(QString(kRxPrefix) + ByteCodec::formatHex(frame));
         updateChartFromFrame(frame);
     }
+}
+
+// 数据帧模式下收到数据却拼不出完整帧时，把线索打到接收区（每轮乱码只提示一次）
+void Widget::reportFrameDrop()
+{
+    const FrameFormat &format = m_parser.format();
+    ui->TextRxEdit->appendPlainText(
+        "[未识别]" + ByteCodec::formatHex(m_parser.lastDroppedBytes())
+        + "  未匹配数据帧，期望帧长 " + QString::number(format.frameLength())
+        + "，长度字节 " + QString::number(format.dataLength)
+        + "，包头 " + ByteCodec::formatHex(format.head)
+        + "，包尾 " + ByteCodec::formatHex(format.tail));
 }
 
 void Widget::flushRxText()
@@ -537,6 +562,7 @@ void Widget::resetAllState()
     m_frameMode = false;
     m_chartMode = false;
     m_sampleStep = 0;
+    m_frameDropReported = false;
 
     scanSerialPorts();
 }

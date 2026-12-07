@@ -85,6 +85,7 @@ private:
     void onSerialReadyRead();
     void handlePlainData(const QByteArray &chunk);
     void handleFrames(const QByteArray &chunk);
+    void reportFrameDrop();
     void flushRxText();
 
     /*============================ 发送 ================================*/
@@ -117,6 +118,7 @@ private:
     bool m_timedSend  = false;              // 定时发送中
     bool m_frameMode  = false;              // 数据帧解析模式
     bool m_chartMode  = false;              // 绘图模式
+    bool m_frameDropReported = false;       // 本轮乱码是否已提示过（收到好帧后复位）
 
     QPointF m_cursorPos;                    // 当前游标位置
     int     m_sampleStep = 0;               // 游标采样：0=等第一次 1=已采第一次

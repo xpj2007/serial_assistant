@@ -44,10 +44,22 @@ void FrameParser::clear()
 
 QList<QByteArray> FrameParser::feed(const QByteArray &chunk)
 {
+    return feed(chunk, nullptr);
+}
+
+QList<QByteArray> FrameParser::feed(const QByteArray &chunk, int *droppedBytes)
+{
     QList<QByteArray> frames;
 
+    m_lastDropped.clear();
+    m_droppedThisFeed = 0;
+
     if (!m_format.isValid()) {
+        noteDrop(m_buffer);
         m_buffer.clear();
+        if (droppedBytes != nullptr) {
+            *droppedBytes = m_droppedThisFeed;
+        }
         return frames;
     }
 
@@ -60,15 +72,18 @@ QList<QByteArray> FrameParser::feed(const QByteArray &chunk)
         // 1.# 找包头
         const int pos = m_buffer.indexOf(m_format.head);
         if (pos < 0) {
-            // 没有包头：只保留可能是半个包头的那段尾部字节
-            m_buffer.remove(0, m_buffer.size() - headLen + 1);
+            // 没有包头：只保留可能是半个包头的那段尾部字节，其余丢弃
+            const int count = m_buffer.size() - headLen + 1;
+            noteDrop(m_buffer.left(count));
+            m_buffer.remove(0, count);
             break;
         }
         if (pos > 0) {
-            m_buffer.remove(0, pos);    // 丢弃包头之前的无效数据
+            noteDrop(m_buffer.left(pos));   // 丢弃包头之前的无效数据
+            m_buffer.remove(0, pos);
         }
         if (m_buffer.size() < frameLen) {
-            break;                      // 不足一帧，等下次数据
+            break;                          // 不足一帧，等下次数据
         }
 
         // 2.# 校验整帧
@@ -77,11 +92,29 @@ QList<QByteArray> FrameParser::feed(const QByteArray &chunk)
             m_buffer.remove(0, frameLen);
             frames.append(frame);
         } else {
-            m_buffer.remove(0, 1);      // 校验失败：错开 1 字节重新找包头
+            noteDrop(m_buffer.left(1));     // 校验失败：错开 1 字节重新找包头
+            m_buffer.remove(0, 1);
         }
     }
 
+    if (droppedBytes != nullptr) {
+        *droppedBytes = m_droppedThisFeed;
+    }
     return frames;
+}
+
+void FrameParser::noteDrop(const QByteArray &bytes)
+{
+    if (bytes.isEmpty()) {
+        return;
+    }
+    m_droppedThisFeed += static_cast<int>(bytes.size());
+
+    // 诊断只保留最后 kDroppedKeep 个字节，避免无限制增长
+    m_lastDropped.append(bytes);
+    if (m_lastDropped.size() > kDroppedKeep) {
+        m_lastDropped = m_lastDropped.right(kDroppedKeep);
+    }
 }
 
 bool FrameParser::isValidFrame(const QByteArray &frame) const
