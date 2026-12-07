@@ -1451,10 +1451,16 @@ QPushButton:pressed {
               </size>
              </property>
              <property name="minimum">
-              <number>20</number>
+              <number>7</number>
              </property>
              <property name="maximum">
               <number>999999999</number>
+             </property>
+             <property name="value">
+              <number>100</number>
+             </property>
+             <property name="toolTip">
+              <string>定时发送间隔（毫秒），最小 7ms（更小会因系统时钟精度而掉速）</string>
              </property>
             </widget>
            </item>

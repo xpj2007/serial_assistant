@@ -4,6 +4,7 @@
 #include <QWidget>
 #include <QSerialPort>
 #include <QTimer>
+#include <QElapsedTimer>
 
 #include "bytecodec.h"
 #include "frameprotocol.h"
@@ -91,6 +92,8 @@ private:
     /*============================ 发送 ================================*/
     bool sendText(bool timed);
     void onTxTimeout();
+    void flushTxEcho();
+    int  txIntervalMs() const;
 
     /*============================ 图表 ================================*/
     void refreshChart();
@@ -110,11 +113,15 @@ private:
     WaveChart   m_chart;                    // 实时波形视图
 
     QTimer m_rxFlushTimer;                  // 接收空闲超时 → 统一输出
-    QTimer m_txTimer;                       // 定时发送计时
+    QTimer m_txTimer;                       // 定时发送计时（单次触发，精确模式）
+    QTimer m_txEchoTimer;                   // 定时发送回显汇总
     QTimer m_chartTimer;                    // 图表刷新
 
     QString m_rxPending;                    // 已接收但尚未输出的文本
-    int  m_txTicks    = 0;                  // 定时发送已累计的计时节拍
+    QElapsedTimer m_txClock;                // 定时发送的绝对时间基准
+    qint64  m_txNextDueMs = 0;              // 下一个应当发出的时隙（毫秒，相对 m_txClock）
+    int     m_txEchoCount = 0;              // 本汇总周期内已发送的次数
+    QString m_txEchoLastText;               // 本汇总周期内最近一次的报文文本
     bool m_timedSend  = false;              // 定时发送中
     bool m_frameMode  = false;              // 数据帧解析模式
     bool m_chartMode  = false;              // 绘图模式
