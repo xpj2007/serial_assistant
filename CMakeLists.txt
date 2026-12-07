@@ -19,6 +19,8 @@ set(PROJECT_SOURCES
         widget.ui
         core/bytecodec.cpp
         core/bytecodec.h
+        core/frameprotocol.cpp
+        core/frameprotocol.h
 )
 
 if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
