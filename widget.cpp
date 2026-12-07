@@ -2,27 +2,155 @@
 #include "./ui_widget.h"
 
 #include <QMessageBox>
-#include<qdebug.h>
+#include <QMouseEvent>
+#include <QSerialPortInfo>
 
-#define DATA_PARITY_LEN 1
-#define DATA_NUM_LEN    1
-#define TX_TIM          2
-#define CHART_TIM       2
-#define DATA_CHART_BUF 10000
+/*==============================================================================
+ * 文件内常量与小工具
+ *============================================================================*/
+namespace {
 
+/*============================ 时间与容量参数 ============================*/
+constexpr int kTxTickIntervalMs  = 20;      // 定时发送的一个计时节拍
+constexpr int kRxFlushIntervalMs = 40;      // 接收空闲多久后统一输出
+constexpr int kChartRefreshMs    = 40;      // 图表刷新周期
+constexpr int kRxFlushMaxChars   = 999;     // 单次接收显示的最大字符数
+constexpr int kMinAxisSpan       = 1;       // Y 轴允许的最小跨度
+constexpr int kAxisSpanPadding   = 2;       // 自动拉开 Y 轴时额外留出的量
+
+/*============================ 界面固定文案 =============================*/
+const char kRxPrefix[]      = "[接收]";
+const char kTxPrefix[]      = "[发送]";
+const char kTimedTxPrefix[] = "[定时发送]";
+
+/*============================ 帧格式默认值 =============================*/
+const char kDefaultHead[] = "AABB";
+const char kDefaultTail[] = "CCDD";
+
+/*============================ 下拉框文本 → 取值 对照表 ==================*/
+struct NamedValue {
+    const char *text;
+    int value;
+};
+
+const NamedValue kBaudRateTable[] = {
+    {"9600",   QSerialPort::Baud9600},
+    {"19200",  QSerialPort::Baud19200},
+    {"38400",  QSerialPort::Baud38400},
+    {"57600",  QSerialPort::Baud57600},
+    {"115200", QSerialPort::Baud115200},
+};
+
+const NamedValue kDataBitsTable[] = {
+    {"8", QSerialPort::Data8},
+    {"7", QSerialPort::Data7},
+    {"6", QSerialPort::Data6},
+    {"5", QSerialPort::Data5},
+};
+
+const NamedValue kParityTable[] = {
+    {"None",  QSerialPort::NoParity},
+    {"Even",  QSerialPort::EvenParity},
+    {"Odd",   QSerialPort::OddParity},
+    {"Mark",  QSerialPort::MarkParity},
+    {"Space", QSerialPort::SpaceParity},
+};
+
+const NamedValue kStopBitsTable[] = {
+    {"1",   QSerialPort::OneStop},
+    {"1.5", QSerialPort::OneAndHalfStop},
+    {"2",   QSerialPort::TwoStop},
+};
+
+const NamedValue kFlowControlTable[] = {
+    {"无",   QSerialPort::NoFlowControl},
+    {"硬件", QSerialPort::HardwareControl},
+    {"软件", QSerialPort::SoftwareControl},
+};
+
+template <typename Table>
+int lookupValue(const Table &table, const QString &text, int fallback)
+{
+    for (const NamedValue &entry : table) {
+        if (text == QLatin1String(entry.text)) {
+            return entry.value;
+        }
+    }
+    return fallback;                        // 未识别的文本沿用默认值
+}
+
+QSerialPort::BaudRate toBaudRate(const QString &text)
+{
+    return static_cast<QSerialPort::BaudRate>(
+        lookupValue(kBaudRateTable, text, QSerialPort::Baud115200));
+}
+
+QSerialPort::DataBits toDataBits(const QString &text)
+{
+    return static_cast<QSerialPort::DataBits>(
+        lookupValue(kDataBitsTable, text, QSerialPort::Data8));
+}
+
+QSerialPort::Parity toParity(const QString &text)
+{
+    return static_cast<QSerialPort::Parity>(
+        lookupValue(kParityTable, text, QSerialPort::NoParity));
+}
+
+QSerialPort::StopBits toStopBits(const QString &text)
+{
+    return static_cast<QSerialPort::StopBits>(
+        lookupValue(kStopBitsTable, text, QSerialPort::OneStop));
+}
+
+QSerialPort::FlowControl toFlowControl(const QString &text)
+{
+    return static_cast<QSerialPort::FlowControl>(
+        lookupValue(kFlowControlTable, text, QSerialPort::NoFlowControl));
+}
+
+/*============================ 坐标文本 =================================*/
+QString pointText(const QPointF &point)
+{
+    return "(" + QString::number(point.x(), 'f', 2)
+               + " , " + QString::number(point.y(), 'f', 2) + ")";
+}
+
+} // namespace
+
+/*==============================================================================
+ * 构造 / 析构
+ *============================================================================*/
 Widget::Widget(QWidget *parent)
     : QWidget(parent)
     , ui(new Ui::Widget)
 {
     ui->setupUi(this);
-    timer_1_id=this->startTimer(20);
 
+    // 1.# 串口对象（父对象持有，随界面一起析构）
+    m_serial = new QSerialPort(this);
+    connect(m_serial, &QSerialPort::readyRead, this, &Widget::onSerialReadyRead);
+
+    // 2.# 接收空闲输出：超时后把零散的数据包合并成一行显示
+    m_rxFlushTimer.setSingleShot(true);
+    m_rxFlushTimer.setInterval(kRxFlushIntervalMs);
+    connect(&m_rxFlushTimer, &QTimer::timeout, this, &Widget::flushRxText);
+
+    // 3.# 定时发送
+    m_txTimer.setInterval(kTxTickIntervalMs);
+    connect(&m_txTimer, &QTimer::timeout, this, &Widget::onTxTimeout);
+
+    // 4.# 图表刷新
+    m_chartTimer.setInterval(kChartRefreshMs);
+    connect(&m_chartTimer, &QTimer::timeout, this, &Widget::refreshChart);
+    m_chartTimer.start();
+
+    // 5.# 图表与鼠标游标
+    m_chart.init(ui->waveView);
     ui->waveView->viewport()->installEventFilter(this);
-    serialport =new QSerialPort;
-    connect(serialport,&QSerialPort::readyRead,this,&Widget::serial_ready_read_slots);
-    Serial_Scan();
-    Chart_Init();
 
+    // 6.# 首次扫描可用串口
+    scanSerialPorts();
 }
 
 Widget::~Widget()
@@ -30,870 +158,452 @@ Widget::~Widget()
     delete ui;
 }
 
-
-/*=============================================事件函数==================================================*/
-//定时器
-void Widget::timerEvent(QTimerEvent *event)
-{
-
-    if(event->timerId()==timer_1_id)
-    {
-        Updta_Chart();
-        if(Rx_str!="[接收]"){
-        rx_count++;
-        if(rx_count>=2){
-            rx_count=0;
-            ui->TextRxEdit->appendPlainText(Rx_str);
-            Rx_str="[接收]";
-            RX_buf=0;
-        }
-        if(Rx_str.size()>999){
-            ui->TextRxEdit->appendPlainText(Rx_str);
-            Rx_str="[接收]";
-            RX_buf=0;
-        }
-    }
-        if(Tx_time_flag==1){
-        tx_count++;
-        if(tx_count>=ui->IntervalTimeCount->value()){
-            tx_count=0;
-            Tx_data_time();
-        }
-    }
-    }
-}
-//事件
+/*==============================================================================
+ * 事件
+ *============================================================================*/
 bool Widget::eventFilter(QObject *watched, QEvent *event)
 {
-    //鼠标在waveView上移动事件
-    if(watched==ui->waveView->viewport() && event->type()==QEvent::MouseMove)
-    {
-        Cursor_Move(watched, event);
-    }
-    //鼠标在waveView上点击事件
-    if(watched==ui->waveView->viewport() && event->type()==QEvent::MouseButtonPress)
-    {
-        get_change();
-    }
-    return QWidget::eventFilter(watched,event);
-}
-
-/*============================================游标采集函数================================================*/
-//游标事件
-void Widget::Cursor_Move(QObject *watched, QEvent *event)
-{
-    QMouseEvent *mouse=static_cast<QMouseEvent*>(event);
-    //1.#获取坐标并转化位图表上的坐标
-    QPointF mouse_pos=ui->waveView->chart()->mapToValue(mouse->pos(),Series);
-    cur_cursor_X=mouse_pos.x();
-    QList<QPointF> points=Series->points();
-    //2.#计算对应曲线Y轴坐标数据
-    for(int i=0;i<points.size()-2;i++)
-    {
-        if(cur_cursor_X >=points[i].x()  &&cur_cursor_X <= points[i+1].x())
-        {
-            cur_cursor_Y=points[i].y() + (points[i+1].y() - points[i].y())*(cur_cursor_X - points[i].x()) / ( points[i+1].x() -points[i].x());
-            break;
+    if (watched == ui->waveView->viewport()) {
+        if (event->type() == QEvent::MouseMove) {
+            updateCursor(static_cast<QMouseEvent *>(event));
+        } else if (event->type() == QEvent::MouseButtonPress) {
+            sampleCursor();
         }
     }
-    //3.#改变游标Y的位置
-    cursorY->clear();
-    cursorY->append(cur_cursor_X,axisY->max());
-    cursorY->append(cur_cursor_X,axisY->min());
-    //4.#改变游标X的位置
-    cursorX->clear();
-    cursorX->append(axisX->min(),cur_cursor_Y);
-    cursorX->append(axisX->max(),cur_cursor_Y);
-    //5.#显示当前数据坐标
-    ui->ChartRealTimXYEdit->setText("("+QString::number(cur_cursor_X,'f',2)+" , "+QString::number(cur_cursor_Y,'f',2)+")");
+    return QWidget::eventFilter(watched, event);
 }
-//获得改变值
-void Widget::get_change()
-{
-    /*============================安全判断==========================*/
-    if(ui==nullptr)return;
 
-    /*============================采集显示==========================*/
-    if(get_cursor_flag==0)
-    {
-        get_cursor_flag=1;
-        first_cursor_X=cur_cursor_X;
-        first_cursor_Y=cur_cursor_Y;
-        ui->ChartXYEdit->appendPlainText("【第一次采样】");
-        ui->ChartXYEdit->appendPlainText("("+QString::number(first_cursor_X,'f',2)+" , "+QString::number(first_cursor_Y,'f',2)+")");
+/*==============================================================================
+ * 串口
+ *============================================================================*/
+void Widget::scanSerialPorts()
+{
+    ui->serialCb->clear();
+
+    QStringList ports;
+    const QList<QSerialPortInfo> portInfos = QSerialPortInfo::availablePorts();
+    for (const QSerialPortInfo &info : portInfos) {
+        ports << info.portName();
     }
-    else
-    {
-        get_cursor_flag=0;
-        next_cursor_X=cur_cursor_X;
-        next_cursor_Y=cur_cursor_Y;
+    ui->serialCb->addItems(ports);
+}
+
+void Widget::applySerialSettings()
+{
+    m_serial->setPortName(ui->serialCb->currentText());
+    m_serial->setBaudRate(toBaudRate(ui->baudrateCb->currentText()));
+    m_serial->setDataBits(toDataBits(ui->databitCb->currentText()));
+    m_serial->setParity(toParity(ui->checkbitCb->currentText()));
+    m_serial->setStopBits(toStopBits(ui->stopbitCb->currentText()));
+    m_serial->setFlowControl(toFlowControl(ui->flowctrCb->currentText()));
+}
+
+FrameFormat Widget::currentFrameFormat() const
+{
+    FrameFormat format;
+
+    // 1.# 包头 / 包尾：去掉空格后按十六进制解析
+    QString head = ui->dataHeadEdit->text();
+    head.remove(QLatin1Char(' '));
+    format.head = QByteArray::fromHex(head.toUtf8());
+
+    QString tail = ui->dataTailEdit->text();
+    tail.remove(QLatin1Char(' '));
+    format.tail = QByteArray::fromHex(tail.toUtf8());
+
+    // 2.# 有效数据长度与校验方式
+    format.dataLength = ui->dataCount->value();
+    format.checksum = (ui->dataCheckCb->currentText() == "异或校验")
+                          ? ChecksumMode::Xor
+                          : ChecksumMode::Sum;
+    return format;
+}
+
+void Widget::applyFrameFormat()
+{
+    FrameFormat format = currentFrameFormat();
+
+    // 用户把包头/包尾清空时回退到默认值，并同步回界面
+    if (format.head.isEmpty()) {
+        format.head = QByteArray::fromHex(kDefaultHead);
+        ui->dataHeadEdit->setText("AA BB");
+    }
+    if (format.tail.isEmpty()) {
+        format.tail = QByteArray::fromHex(kDefaultTail);
+        ui->dataTailEdit->setText("CC DD");
+    }
+    m_parser.setFormat(format);
+}
+
+void Widget::setFrameSettingsEnabled(bool enabled)
+{
+    ui->DataFrameMode->setEnabled(enabled);
+    ui->dataCount->setEnabled(enabled);
+    ui->dataTailEdit->setEnabled(enabled);
+    ui->dataHeadEdit->setEnabled(enabled);
+}
+
+void Widget::openSerial()
+{
+    applySerialSettings();
+    applyFrameFormat();
+
+    if (m_serial->open(QIODevice::ReadWrite)) {
+        setFrameSettingsEnabled(false);     // 采集期间不允许修改帧格式
+        ui->TextRxEdit->appendPlainText("[串口打开]");
+    } else {
+        QMessageBox::critical(this, "提示", "串口打开失败");
+    }
+}
+
+void Widget::closeSerial()
+{
+    m_serial->close();
+    setFrameSettingsEnabled(true);
+    ui->TextRxEdit->appendPlainText("[串口关闭]");
+}
+
+/*==============================================================================
+ * 接收
+ *============================================================================*/
+void Widget::onSerialReadyRead()
+{
+    if (!m_serial->isOpen()) {
+        return;
+    }
+    const QByteArray chunk = m_serial->readAll();
+    if (m_frameMode) {
+        handleFrames(chunk);
+    } else {
+        handlePlainData(chunk);
+    }
+}
+
+void Widget::handlePlainData(const QByteArray &chunk)
+{
+    const ByteCodec::TextFormat format =
+        ByteCodec::textFormatFromText(ui->RxformCb->currentText());
+    m_rxPending += ByteCodec::decodeBytes(chunk, format);
+
+    // 内容过长时立即输出，避免长时间不刷新
+    if (m_rxPending.size() > kRxFlushMaxChars) {
+        flushRxText();
+        return;
+    }
+    // 每次收到数据就重置超时，把同一批数据合并成一行
+    m_rxFlushTimer.start();
+}
+
+void Widget::handleFrames(const QByteArray &chunk)
+{
+    const QList<QByteArray> frames = m_parser.feed(chunk);
+    for (const QByteArray &frame : frames) {
+        ui->TextRxEdit->appendPlainText(QString(kRxPrefix) + ByteCodec::formatHex(frame));
+        updateChartFromFrame(frame);
+    }
+}
+
+void Widget::flushRxText()
+{
+    m_rxFlushTimer.stop();
+    if (m_rxPending.isEmpty()) {
+        return;
+    }
+    ui->TextRxEdit->appendPlainText(QString(kRxPrefix) + m_rxPending);
+    m_rxPending.clear();
+}
+
+/*==============================================================================
+ * 发送
+ *============================================================================*/
+bool Widget::sendText(bool timed)
+{
+    if (!m_serial->isOpen()) {
+        return false;
+    }
+    if (!m_serial->isWritable()) {
+        ui->TextRxEdit->appendPlainText("[发送失败]");
+        return false;
+    }
+
+    const QString text = ui->TextTxEdit->toPlainText();
+    if (text.isEmpty()) {
+        ui->TextRxEdit->appendPlainText("[发送内容不能为空]");
+        return false;
+    }
+
+    const ByteCodec::TextFormat format =
+        ByteCodec::textFormatFromText(ui->TxformCb->currentText());
+    const QByteArray payload = ByteCodec::encodeText(text, format);
+
+    m_serial->write(payload);
+
+    // 回显：按发送时的编码格式还原一遍文本，与用户输入保持一致
+    ui->TextRxEdit->appendPlainText(QString(timed ? kTimedTxPrefix : kTxPrefix)
+                                    + ByteCodec::decodeBytes(payload, format));
+    return true;
+}
+
+void Widget::onTxTimeout()
+{
+    if (!m_timedSend) {
+        return;
+    }
+
+    // 间隔值以 20ms 为一个计时节拍累加（与界面上的"时间间隔"取值直接对应）
+    if (++m_txTicks < ui->IntervalTimeCount->value()) {
+        return;
+    }
+    m_txTicks = 0;
+
+    if (!sendText(true) && ui->TextTxEdit->toPlainText().isEmpty()) {
+        ui->TimeSendMode->setCheckState(Qt::Unchecked);  // 没有内容就不空转
+    }
+}
+
+void Widget::on_TextSendRxBt_clicked()
+{
+    if (m_timedSend) {
+        return;                             // 定时发送期间忽略手动点击
+    }
+    sendText(false);
+}
+
+void Widget::on_TimeSendMode_checkStateChanged(const Qt::CheckState &arg1)
+{
+    m_timedSend = (arg1 == Qt::Checked);
+    m_txTicks = 0;
+    ui->IntervalTimeCount->setEnabled(!m_timedSend);
+
+    if (m_timedSend) {
+        m_txTimer.start();
+    } else {
+        m_txTimer.stop();
+    }
+}
+
+/*==============================================================================
+ * 图表
+ *============================================================================*/
+void Widget::refreshChart()
+{
+    m_chart.refreshView();
+}
+
+void Widget::updateChartFromFrame(const QByteArray &frame)
+{
+    if (!m_chartMode) {
+        return;
+    }
+
+    const ByteCodec::ValueType type =
+        ByteCodec::valueTypeFromText(ui->dataTypeCb->currentText());
+    const double value = ByteCodec::readValue(frame, m_parser.format().dataOffset(), type);
+
+    ui->ChartRxEdit->appendPlainText(ByteCodec::formatHex(frame)
+                                     + "  有效数据  " + QString::number(value));
+    m_chart.appendPoint(value);
+}
+
+void Widget::updateCursor(QMouseEvent *event)
+{
+    if (!m_chart.isInitialized()) {
+        return;
+    }
+
+    // 1.# 鼠标位置换算成图表坐标
+    const QPointF value = m_chart.mapToValue(event->pos());
+    m_cursorPos.setX(value.x());
+
+    // 2.# 取曲线在 x 处的插值作为 y（取不到时保留上一次的 y）
+    if (const std::optional<double> y = m_chart.yValueAt(m_cursorPos.x())) {
+        m_cursorPos.setY(*y);
+    }
+
+    // 3.# 刷新十字游标与坐标显示
+    m_chart.moveCursor(m_cursorPos.x(), m_cursorPos.y());
+    ui->ChartRealTimXYEdit->setText(pointText(m_cursorPos));
+}
+
+void Widget::sampleCursor()
+{
+    if (m_sampleStep == 0) {
+        // 第一次采样
+        m_sampleStep = 1;
+        m_firstSample = m_cursorPos;
+        ui->ChartXYEdit->appendPlainText("【第一次采样】");
+        ui->ChartXYEdit->appendPlainText(pointText(m_cursorPos));
+    } else {
+        // 第二次采样：输出两点差值
+        m_sampleStep = 0;
         ui->ChartXYEdit->appendPlainText("【第二次采样】");
-        ui->ChartXYEdit->appendPlainText("("+QString::number(next_cursor_X,'f',2)+" , "+QString::number(next_cursor_Y,'f',2)+")");
+        ui->ChartXYEdit->appendPlainText(pointText(m_cursorPos));
         ui->ChartXYEdit->appendPlainText("【改变值】");
-        ui->ChartXYEdit->appendPlainText("ChangeX:"+QString::number(next_cursor_X-first_cursor_X,'f',2));
-        ui->ChartXYEdit->appendPlainText("ChangeY:"+QString::number(next_cursor_Y-first_cursor_Y,'f',2));
+        ui->ChartXYEdit->appendPlainText("ChangeX:"
+            + QString::number(m_cursorPos.x() - m_firstSample.x(), 'f', 2));
+        ui->ChartXYEdit->appendPlainText("ChangeY:"
+            + QString::number(m_cursorPos.y() - m_firstSample.y(), 'f', 2));
         ui->ChartXYEdit->appendPlainText(" ");
     }
 }
 
-/*============================================图表相关函数================================================*/
-//初始化图表
-void Widget::Chart_Init()
-{
-
-    //1.#实例化一个数据曲线类型对象并命名
-    Series=new QLineSeries();
-    Series->setName("ADC波形显示");
-    //2.#实例化一个图表对象并配置
-    chart= new QChart();
-    chart->addSeries(Series);                           //添加数据曲线
-    chart->setTitle("实时波形显示");                      //命名标题
-    chart->legend()->setVisible(true);                  //图表曲线图例可见性
-    chart->legend()->setAlignment(Qt::AlignBottom);     //图表曲线图例位置：底部
-    //2.#实例化一个X轴对象并配置
-    axisX=new QValueAxis();
-    axisX->setTitleText("采样点");                       //命名X轴
-    axisX->setRange(0,100);                             //X轴范围（0，0）
-    chart->addAxis(axisX,Qt::AlignBottom);              //添加到图表底部
-    Series->attachAxis(axisX);                          //数据曲线绑定X轴
-    //3.#实例化一个Y轴对象并配置
-    axisY=new QValueAxis();
-    axisY->setTitleText("电压值");                       //命名Y轴
-    axisY->setRange(-100,4300);                         //Y轴范围（-10,4100）
-    chart->addAxis(axisY,Qt::AlignLeft);                //添加到图表左部
-    Series->attachAxis(axisY);                          //数据曲线绑定Y轴
-    //4.#实例化游标X对象并命名
-    cursorX=new QLineSeries();
-    cursorX->setPen(QPen(Qt::red,0.5));
-    chart->addSeries(cursorX);                           //添加到图表
-    cursorX->attachAxis(axisY);                          //绑定到Y轴
-    cursorX->attachAxis(axisX);                          //绑定到X轴
-    //5.#实例化游标Y对象并命名
-    cursorY=new QLineSeries();
-    cursorY->setPen(QPen(Qt::red,0.5));
-    chart->addSeries(cursorY);                           //添加到图表
-    cursorY->attachAxis(axisY);                          //绑定到Y轴
-    cursorY->attachAxis(axisX);                          //绑定到X轴
-    //4.将图表显示在ui并优化视觉效果
-    ui->waveView->setChart(chart);                      //ui显示图表道waveView
-    ui->waveView->setRenderHint(QPainter::Antialiasing);//优化：抗锯齿
-}
-//图表模式
-void Widget::Chart_Mode(QByteArray frame)
-{
-
-    /*============================安全判断==========================*/
-    if(chart==nullptr)return;
-    if(Series==nullptr)return;
-
-    /*===========================获得有效数据========================*/
-    if(chart_flag==1){
-        double valid_data=3;
-        if(ui->dataTypeCb->currentText()=="uint8_t"){
-            valid_data=(double)make8_le(frame);
-        }else if(ui->dataTypeCb->currentText()=="uint16_t"){
-            valid_data=(double)make16_le(frame);
-        }else if(ui->dataTypeCb->currentText()=="uint32_t"){
-            valid_data=(double)make32_le(frame);
-        }else if(ui->dataTypeCb->currentText()=="int"){
-            valid_data=(double)makeint_le(frame);
-        }else if(ui->dataTypeCb->currentText()=="float"){
-            valid_data=(double)makefloat_le(frame);
-        }else if(ui->dataTypeCb->currentText()=="double"){
-            valid_data=makedouble_le(frame);
-        }
-
-        /*===========================显示有效数据========================*/
-        QString str=frame.toHex(' ').toUpper()+"  有效数据  "+QString::number(valid_data);
-        ui->ChartRxEdit->appendPlainText(str);
-
-        /*===========================更新图表数据========================*/
-        Update_data_Chart(valid_data);
-    }
-}
-//更新数据
-void Widget::Update_data_Chart(double valid_data)
-{
-
-    while (datasPoints.size()>=DATA_CHART_BUF){                                         //判断是否越界
-        datasPoints.removeFirst();                                                      //移除首项
-    }
-    datasPoints.append(QPointF(xNew++,valid_data));                                       //添加最新项
-    chart_updata_flag=1;
-}
-//更新图表
-void Widget::Updta_Chart()
-{
-    chart_count++;
-    if(chart_count>=2){
-        chart_count=0;
-        if(chart_updata_flag==1){
-            chart_updata_flag=0;
-            Series->replace(datasPoints);                                               //替换数据（更新图表）
-            if(xNew>Xrange){
-                axisX->setRange(xNew-Xrange,xNew);                                       //设置长度
-            }else{
-                axisX->setRange(0,datasPoints.size()-1);                                 //设置长度
-            }
-
-        }
-    }
-}
-//改变图表范围
 void Widget::on_XrangeCount_valueChanged(int arg1)
 {
-    Xrange=ui->XrangeCount->value();
+    m_chart.setWindowSize(arg1);
 }
-//改变Y轴最大值
+
 void Widget::on_YmaxCount_valueChanged(double arg1)
 {
-    if(arg1-ui->YminCount->value()<1){ui->YmaxCount->setValue(ui->YminCount->value()+2);return;}
-    axisY->setRange(ui->YminCount->value(),arg1);
-}
-//改变Y轴最小值
-void Widget::on_YminCount_valueChanged(double arg1)
-{
-    if(ui->YmaxCount->value()-arg1<1){ui->YminCount->setValue(ui->YmaxCount->value()-2);return;}
-    axisY->setRange(arg1,ui->YminCount->value());
-}
-
-/*==========================================发送数据处理函数===============================================*/
-//发送一次数据
-void Widget::Tx_data_Once()
-{
-
-    /*===========================安全判断========================*/
-    if(ui==nullptr)return;
-    if(serialport==nullptr)return;
-
-    /*===========================可写判断========================*/
-    if(serialport->isOpen()!=true)return;
-    if(serialport->isWritable()!=true){ui->TextRxEdit->appendPlainText("[发送失败]");return;}
-
-    /*==========================传输内容判断======================*/
-    QString Tx_buf=ui->TextTxEdit->toPlainText();
-    if(Tx_buf.isEmpty()){ui->TextRxEdit->appendPlainText("[发送内容不能为空]");return;}
-
-    /*========================传输编码选择判断=====================*/
-    QByteArray Tx_data=Tx_buf.toLatin1();
-    if(ui->TxformCb->currentText()=="ASCII"){
-        Tx_data=Tx_buf.toLatin1();
-    }else if(ui->TxformCb->currentText()=="HEX"){
-        Tx_buf.remove(" ");
-        Tx_data=QByteArray::fromHex(Tx_buf.toUtf8());
-    }else if(ui->TxformCb->currentText()=="UTF-8"){
-        Tx_data=Tx_buf.toUtf8();
-    }else if(ui->TxformCb->currentText()=="GBK"){
-        Tx_data=Tx_buf.toLocal8Bit();
-    }
-
-    /*==========================传输并显示判断======================*/
-    serialport->write(Tx_data);
-    if(ui->TxformCb->currentText()=="ASCII"){
-        QString textStr="[发送]"+QString::fromLatin1(Tx_data);
-        ui->TextRxEdit->appendPlainText(textStr);
-    }else if(ui->TxformCb->currentText()=="HEX"){
-        QString hexStr="[发送]"+Tx_data.toHex(' ').toUpper();
-        ui->TextRxEdit->appendPlainText(hexStr);
-    }else if(ui->TxformCb->currentText()=="UTF-8"){
-        QString textStr="[发送]"+QString::fromUtf8(Tx_data);
-        ui->TextRxEdit->appendPlainText(textStr);
-    }else if(ui->TxformCb->currentText()=="GBK"){
-        QString textStr="[发送]"+QString::fromLocal8Bit(Tx_data);
-        ui->TextRxEdit->appendPlainText(textStr);
-    }
-}
-//定时发送一次数据
-void Widget::Tx_data_time()
-{
-    /*===========================安全判断========================*/
-    if(ui==nullptr)return;
-    if(serialport==nullptr)return;
-
-    /*===========================可写判断========================*/
-    if(serialport->isOpen()!=true)return;
-    if(serialport->isWritable()!=true){ui->TextRxEdit->appendPlainText("[发送失败]");return;}
-
-    /*==========================传输内容判断======================*/
-    QString Tx_buf=ui->TextTxEdit->toPlainText();
-    if(Tx_buf.isEmpty()){
-        ui->TextRxEdit->appendPlainText("[发送内容不能为空]");
-        ui->TimeSendMode->setCheckState(Qt::Unchecked);
+    if (arg1 - ui->YminCount->value() < kMinAxisSpan) {
+        ui->YmaxCount->setValue(ui->YminCount->value() + kAxisSpanPadding);
         return;
     }
-
-    /*========================传输编码选择判断=====================*/
-    QByteArray Tx_data=Tx_buf.toLatin1();
-    if(ui->TxformCb->currentText()=="ASCII"){
-        Tx_data=Tx_buf.toLatin1();
-    }else if(ui->TxformCb->currentText()=="HEX"){
-        Tx_buf.remove(" ");
-        Tx_data=QByteArray::fromHex(Tx_buf.toUtf8());
-    }else if(ui->TxformCb->currentText()=="UTF-8"){
-        Tx_data=Tx_buf.toUtf8();
-    }else if(ui->TxformCb->currentText()=="GBK"){
-        Tx_data=Tx_buf.toLocal8Bit();
-    }
-
-    /*==========================传输并显示判断======================*/
-    serialport->write(Tx_data);
-    if(ui->TxformCb->currentText()=="ASCII"){
-        QString textStr="[定时发送]"+QString::fromLatin1(Tx_data);
-        ui->TextRxEdit->appendPlainText(textStr);
-    }else if(ui->TxformCb->currentText()=="HEX"){
-        QString hexStr="[定时发送]"+Tx_data.toHex(' ').toUpper();
-        ui->TextRxEdit->appendPlainText(hexStr);
-    }else if(ui->TxformCb->currentText()=="UTF-8"){
-        QString textStr="[定时发送]"+QString::fromUtf8(Tx_data);
-        ui->TextRxEdit->appendPlainText(textStr);
-    }else if(ui->TxformCb->currentText()=="GBK"){
-        QString textStr="[定时发送]"+QString::fromLocal8Bit(Tx_data);
-        ui->TextRxEdit->appendPlainText(textStr);
-    }
+    m_chart.setYRange(ui->YminCount->value(), arg1);
 }
-//发送
-void Widget::on_TextSendRxBt_clicked()
+
+void Widget::on_YminCount_valueChanged(double arg1)
 {
-    if(Tx_time_flag==0){
-        Tx_data_Once();
+    if (ui->YmaxCount->value() - arg1 < kMinAxisSpan) {
+        ui->YminCount->setValue(ui->YmaxCount->value() - kAxisSpanPadding);
+        return;
+    }
+    m_chart.setYRange(arg1, ui->YmaxCount->value());
+}
+
+/*==============================================================================
+ * 模式切换
+ *============================================================================*/
+void Widget::on_DataFrameMode_checkStateChanged(const Qt::CheckState &arg1)
+{
+    if (arg1 == Qt::Checked) {
+        m_frameMode = true;
+        ui->RxformCb->setCurrentText("HEX");    // 数据帧一律按 HEX 显示
+        ui->RxformCb->setEnabled(false);
+    } else {
+        ui->ChartMode->setCheckState(Qt::Unchecked);   // 绘图依赖数据帧
+        m_frameMode = false;
+        ui->RxformCb->setEnabled(true);
     }
 }
 
-/*==========================================接收数据处理函数===============================================*/
-//数据接收
-void Widget::serial_ready_read_slots()
+void Widget::on_ChartMode_checkStateChanged(const Qt::CheckState &arg1)
 {
-
-    /*===========================安全判断========================*/
-    if(ui==nullptr)return;
-    if(!serialport || !serialport->isOpen()){return;}
-
-    /*========================数据处理模式选择====================*/
-    if(dataForm_flag==1){
-        DataProc_format();
-    }else{
-        DataProc_common();
-    }
-}
-//数据处理普通模式
-void Widget::DataProc_common()
-{
-
-    /*===========================获取数据========================*/
-    RX_buf=serialport->readAll();
-
-    /*===========================编码选择========================*/
-    if(ui->RxformCb->currentText()=="ASCII"){
-        Rx_str+=QString::fromLatin1(RX_buf);
-    }else if(ui->RxformCb->currentText()=="HEX"){
-        Rx_str+=RX_buf.toHex(' ').toUpper();
-    }else if(ui->RxformCb->currentText()=="UTF-8"){
-        Rx_str+=QString::fromUtf8(RX_buf);
-    }else if(ui->RxformCb->currentText()=="GBK"){
-        Rx_str+=QString::fromLocal8Bit(RX_buf);
-    }
-
-    /*===========================接收时间置零========================*/
-    rx_count=0;                                                 //(超时才输出)
-}
-//数据处理数据帧模式
-void Widget::DataProc_format()
-{
-
-    /*===========================获取数据========================*/
-    RX_buf.append(serialport->readAll());
-
-    /*===================数据解析：查找完整数据帧===================*/
-    while(RX_buf.size()>=dataFormLen)
-    {
-        int pos=RX_buf.indexOf(datahead);
-        if(pos==-1){RX_buf.remove(0,RX_buf.size()-datahead.size()+1);break;}            //找包头
-        if(pos>0)RX_buf.remove(0,pos);                                                  //删除包头前的无效数据
-        if(dataFormLen>RX_buf.size())break;                                             //不够一帧（等待下次）
-        QByteArray frame=RX_buf.mid(0,dataFormLen);                                     //存一帧
-        if(data_check(frame)==true){                                                    //数据包检测
-            RX_buf.remove(0,dataFormLen);                                               //删除已解析数据
-            ui->TextRxEdit->appendPlainText("[接收]"+frame.toHex(' ').toUpper());        //显示
-            Chart_Mode(frame);                                                          //画图
-        }else{
-            RX_buf.remove(0,1);                                                         //删1位重新判断
+    if (arg1 == Qt::Checked) {
+        m_chartMode = true;
+        // 串口未打开时自动勾上数据帧模式；串口已打开则必须已勾选数据帧
+        if (!m_serial->isOpen()) {
+            ui->DataFrameMode->setCheckState(Qt::Checked);
         }
-    }
-}
-//数据帧检查
-bool Widget::data_check(QByteArray frame)
-{
-
-    /*===========================安全判断========================*/
-    if(ui==nullptr)return false;
-
-    /*===========================长度判断========================*/
-    if(frame.size()!=dataFormLen)return false;
-    if(frame[datahead.size()]!=ui->dataCount->value())return false;
-
-    /*===========================包头判断========================*/
-    for(int i=0;i<datahead.size();i++){
-        if(frame[i]!=datahead[i])return false;
-    }
-
-    /*===========================包尾判断========================*/
-    for(int i=0;i<datatail.size();i++){
-        if(frame[dataFormLen-datatail.size()+i]!=datatail[i])return false;
-    }
-
-    /*==========================校验位判断=======================*/
-    uint8_t check=0;
-    for(int i=0;i<ui->dataCount->value();i++){
-        if(ui->dataCheckCb->currentText()=="异或校验"){
-            check^=frame[datahead.size()+DATA_NUM_LEN+i];
-        }else{
-            check+=frame[datahead.size()+DATA_NUM_LEN+i];
+        if (!ui->DataFrameMode->isChecked()) {
+            ui->ChartMode->setCheckState(Qt::Unchecked);
         }
+    } else {
+        m_chartMode = false;
     }
-    int check_data_pos=static_cast<int>(ui->dataCount->value())+datahead.size()+DATA_NUM_LEN;
-    if(check_data_pos>=frame.size())return false;                                               //越界判断
-    if(static_cast<uint8_t>(frame[check_data_pos])!=check)return false;
-
-    /*===========================正确返回========================*/
-    return true;
 }
 
-/*==========================================有效数据还原函数===============================================*/
-//有效数据变形
-quint8 Widget::make8_le(QByteArray frame)
+/*==============================================================================
+ * 界面清理
+ *============================================================================*/
+void Widget::clearAllText()
 {
-    return static_cast<uint8_t>(frame[datahead.size()+1]);
+    ui->TextRxEdit->clear();
+    ui->TextTxEdit->clear();
+    ui->ChartRxEdit->clear();
+    ui->ChartXYEdit->clear();
 }
-quint16 Widget::make16_le(QByteArray frame)
+
+void Widget::resetAllState()
 {
-    /*===========================越界判断========================*/
-    if(frame.size()<=datahead.size()+DATA_NUM_LEN+2)return 0;
+    m_serial->close();
+    setFrameSettingsEnabled(true);          // 关闭串口后帧格式重新可编辑
 
-    /*========================共用体数据还原========================*/
-    union { float d; quint8 b[2]; } u;
-    for (int var = 0; var < 2; var++) {
-        u.b[var] = static_cast<uint8_t>(frame[datahead.size()+DATA_NUM_LEN+var]);
-    }
-    return u.d;
-}
-quint32 Widget::make32_le(QByteArray frame)
-{
-    /*===========================越界判断========================*/
-    if(frame.size()<=datahead.size()+DATA_NUM_LEN+4)return 0;
+    clearAllText();
+    m_chart.clear();
 
-    /*========================共用体数据还原========================*/
-    union { uint32_t d; quint8 b[4]; } u;
-    for (int var = 0; var < 4; var++) {
-        u.b[var] = static_cast<uint8_t>(frame[datahead.size()+DATA_NUM_LEN+var]);
-    }
-    return u.d;
-}
-int Widget::makeint_le(QByteArray frame)
-{
-    /*===========================越界判断========================*/
-    if(frame.size()<=datahead.size()+DATA_NUM_LEN+4)return 0;
+    // 关闭所有模式（信号会同步把对应的标志位清零）
+    ui->ChartMode->setCheckState(Qt::Unchecked);
+    ui->DataFrameMode->setCheckState(Qt::Unchecked);
+    ui->TimeSendMode->setCheckState(Qt::Unchecked);
 
-    /*========================共用体数据还原========================*/
-    union { int d; quint8 b[4]; } u;
-    for (int var = 0; var < 4; var++) {
-        u.b[var] = static_cast<uint8_t>(frame[datahead.size()+DATA_NUM_LEN+var]);
-    }
-    return u.d;
-}
-float Widget::makefloat_le(QByteArray frame)
-{
+    // 清空内部缓冲与计时
+    m_rxFlushTimer.stop();
+    m_txTimer.stop();
+    m_rxPending.clear();
+    m_parser.clear();
 
-    /*===========================越界判断========================*/
-    if(frame.size()<=datahead.size()+DATA_NUM_LEN+4)return 0;
+    m_txTicks = 0;
+    m_timedSend = false;
+    m_frameMode = false;
+    m_chartMode = false;
+    m_sampleStep = 0;
 
-    /*========================共用体数据还原========================*/
-    union { float d; quint8 b[4]; } u;
-    for (int var = 0; var < 4; var++) {
-        u.b[var] = static_cast<uint8_t>(frame[datahead.size()+DATA_NUM_LEN+var]);
-    }
-    return u.d;
-}
-double Widget::makedouble_le(QByteArray frame)
-{
-
-    /*===========================越界判断========================*/
-    if(frame.size()<=datahead.size()+DATA_NUM_LEN+8)return 0;
-
-    /*========================共用体数据还原========================*/
-    union { double d; quint8 b[8]; } u;
-    for (int var = 0; var < 8; var++) {
-        u.b[var] = static_cast<uint8_t>(frame[datahead.size()+DATA_NUM_LEN+var]);
-    }
-    return u.d;
+    scanSerialPorts();
 }
 
-/*===========================================串口操作函数================================================*/
-//打开串口
-void Widget::on_openBt_clicked()
-{
-
-    /*===========================安全判断========================*/
-    if(ui==nullptr)return;
-    if(serialport==nullptr)return;
-
-    /*===========================串口设置========================*/
-    Serial_Set();
-    Serial_ProSet();
-
-    /*===========================串口打开========================*/
-    if(serialport->open(QIODevice::ReadWrite)==true){
-        ui->DataFrameMode->setEnabled(false);
-        ui->dataCount->setEnabled(false);
-        ui->dataTailEdit->setEnabled(false);
-        ui->dataHeadEdit->setEnabled(false);
-        ui->TextRxEdit->appendPlainText("[串口打开]");
-    }else{
-        QMessageBox::critical(this,"提示","串口打开失败");
-    }
-}
-//打开串口
-void Widget::on_openBt_1_clicked()
-{
-
-    /*===========================安全判断========================*/
-    if(ui==nullptr)return;
-    if(serialport==nullptr)return;
-
-    /*===========================串口设置========================*/
-    Serial_Set();
-    Serial_ProSet();
-
-    /*===========================串口打开========================*/
-    if(serialport->open(QIODevice::ReadWrite)==true){
-        ui->DataFrameMode->setEnabled(false);
-        ui->dataCount->setEnabled(false);
-        ui->dataTailEdit->setEnabled(false);
-        ui->dataHeadEdit->setEnabled(false);
-        ui->TextRxEdit->appendPlainText("[串口打开]");
-    }else{
-        QMessageBox::critical(this,"提示","串口打开失败");
-    }
-}
-//关闭串口
-void Widget::on_closeBt_clicked()
-{
-
-    /*===========================安全判断========================*/
-    if(ui==nullptr)return;
-    if(serialport==nullptr)return;
-
-    /*===========================串口关闭========================*/
-    serialport->close();
-    ui->DataFrameMode->setEnabled(true);
-    ui->dataCount->setEnabled(true);
-    ui->dataTailEdit->setEnabled(true);
-    ui->dataHeadEdit->setEnabled(true);
-    ui->TextRxEdit->appendPlainText("[串口关闭]");
-}
-//关闭串口
-void Widget::on_closeBt_1_clicked()
-{
-
-    /*===========================安全判断========================*/
-    if(ui==nullptr)return;
-    if(serialport==nullptr)return;
-
-    /*===========================串口关闭========================*/
-    serialport->close();
-    ui->DataFrameMode->setEnabled(true);
-    ui->dataCount->setEnabled(true);
-    ui->dataTailEdit->setEnabled(true);
-    ui->dataHeadEdit->setEnabled(true);
-    ui->TextRxEdit->appendPlainText("[串口关闭]");
-}
-
-/*===========================================串口设置函数================================================*/
-//可用串口扫描
-void Widget::Serial_Scan()
-{
-    /*===========================查找可用串口并显示========================*/
-    ui->serialCb->clear();
-    QStringList serialPortNum;
-    foreach (const QSerialPortInfo &Info, QSerialPortInfo::availablePorts()) {
-        serialPortNum << Info.portName();
-    }
-    ui->serialCb->addItems(serialPortNum);
-}
-//串口基础设置
-void Widget::Serial_Set()
-{
-
-    /*===============================串口参数变量创建=============================*/
-    QSerialPort::BaudRate baudrate=QSerialPort::Baud115200;
-    QSerialPort::DataBits databits=QSerialPort::Data8;
-    QSerialPort::StopBits stopbits=QSerialPort::OneStop;
-    QSerialPort::FlowControl flowcontrol=QSerialPort::NoFlowControl;
-    QSerialPort::Parity parity=QSerialPort::NoParity;
-
-    /*===============================串口参数选择=============================*/
-    //波特率
-    if(ui->baudrateCb->currentText()=="115200"){
-        baudrate=QSerialPort::Baud115200;
-    }else if(ui->baudrateCb->currentText()=="9600"){
-        baudrate=QSerialPort::Baud9600;
-    }else if(ui->baudrateCb->currentText()=="19200"){
-        baudrate=QSerialPort::Baud19200;
-    }else if(ui->baudrateCb->currentText()=="38400"){
-        baudrate=QSerialPort::Baud38400;
-    }else if(ui->baudrateCb->currentText()=="57600"){
-        baudrate=QSerialPort::Baud57600;
-    }
-    //数据位
-    if(ui->databitCb->currentText()=="8"){
-        databits=QSerialPort::Data8;
-    }else if(ui->databitCb->currentText()=="7"){
-        databits=QSerialPort::Data7;
-    }else if(ui->databitCb->currentText()=="6"){
-        databits=QSerialPort::Data6;
-    }else if(ui->databitCb->currentText()=="5"){
-        databits=QSerialPort::Data5;
-    }
-    //校验位
-    if(ui->checkbitCb->currentText()=="None"){
-        parity=QSerialPort::NoParity;
-    }else if(ui->checkbitCb->currentText()=="Even"){
-        parity=QSerialPort::EvenParity;
-    }else if(ui->checkbitCb->currentText()=="Odd"){
-        parity=QSerialPort::OddParity;
-    }else if(ui->checkbitCb->currentText()=="Mark"){
-        parity=QSerialPort::MarkParity;
-    }else if(ui->checkbitCb->currentText()=="Space"){
-        parity=QSerialPort::SpaceParity;
-    }
-    //停止位
-    if(ui->stopbitCb->currentText()=="1"){
-        stopbits=QSerialPort::OneStop;
-    }else if(ui->stopbitCb->currentText()=="2"){
-        stopbits=QSerialPort::TwoStop;
-    }else if(ui->stopbitCb->currentText()=="1.5"){
-        stopbits=QSerialPort::OneAndHalfStop;
-    }
-    //流控制
-    if(ui->flowctrCb->currentText()=="无"){
-        flowcontrol=QSerialPort::NoFlowControl;
-    }else if(ui->flowctrCb->currentText()=="硬件"){
-        flowcontrol=QSerialPort::HardwareControl;
-    }else if(ui->flowctrCb->currentText()=="软件"){
-        flowcontrol=QSerialPort::SoftwareControl;
-    }
-
-    /*===============================串口参数设置=============================*/
-    serialport->setPortName(ui->serialCb->currentText());
-    serialport->setBaudRate(baudrate);
-    serialport->setDataBits(databits);
-    serialport->setStopBits(stopbits);
-    serialport->setParity(parity);
-    serialport->setFlowControl(flowcontrol);
-}
-//串口进阶设置
-void Widget::Serial_ProSet()
-{
-
-    /*===============================数据帧格式设置=============================*/
-    datahead=QByteArray::fromHex(ui->dataHeadEdit->text().remove(" ").toUtf8());
-    if(datahead.isEmpty()){
-        datahead=QByteArray::fromHex("AABB");
-        ui->dataHeadEdit->setText("AA BB");
-    }
-
-    datatail=QByteArray::fromHex(ui->dataTailEdit->text().remove(" ").toUtf8());
-    if(datatail.isEmpty()){
-        datatail=QByteArray::fromHex("CCDD");
-        ui->dataTailEdit->setText("CC DD");
-    }
-
-    dataFormLen= datahead.size()+DATA_NUM_LEN+ui->dataCount->value()+DATA_PARITY_LEN+datatail.size();
-}
-
-/*===========================================ui界面优化函数================================================*/
-//刷新
-void Widget::on_refreshBt_1_clicked()
-{
-
-    /*===========================安全判断========================*/
-    if(ui==nullptr)return;
-    if(serialport==nullptr)return;
-    if(Series==nullptr)return;
-
-    /*===========================串口关闭========================*/
-    serialport->close();
-
-    /*=========================界面显示清除=======================*/
-    ui->TextRxEdit->clear();                                             //清空发送区
-    ui->TextTxEdit->clear();                                             //清空接收区
-    ui->ChartRxEdit->clear();                                            //清空图表接收区
-    ui->ChartXYEdit->clear();                                            //清空采样区
-
-    /*===========================图表清除========================*/
-    datasPoints.clear();                                                 //清空数据点
-    Series->replace(datasPoints);                                        //清空图表
-    xNew=0;                                                              //最新点置零
-
-    /*=========================取消勾选状态=======================*/
-    ui->ChartMode->setCheckState(Qt::Unchecked);                         //取消勾选画图
-    ui->DataFrameMode->setCheckState(Qt::Unchecked);                     //取消勾选数据帧接收
-    ui->TimeSendMode->setCheckState(Qt::Unchecked);                      //取消勾选定时发送
-    /*=========================取消勾选状态=======================*/
-    RX_buf.clear();                                                      //清空接收缓存区
-    Rx_str="[接收]";                                                      //接收显示清空
-    tx_count=0;                                                          //发送计时清零
-    Tx_time_flag=0;                                                      //发送标志清零
-    chart_flag=0;                                                        //图表模式标志清零
-    chart_count=0;                                                       //图表更新计时清零
-    get_cursor_flag=0;                                                   //采样步骤清零
-    chart_updata_flag=0;                                                 //图表更新变量清零
-
-    /*=========================串口重新扫描=======================*/
-    Serial_Scan();                                                       //串口扫描
-}
-//刷新
-void Widget::on_refreshBt_clicked()
-{
-
-    /*===========================安全判断========================*/
-    if(ui==nullptr)return;
-    if(serialport==nullptr)return;
-    if(Series==nullptr)return;
-
-    /*===========================串口关闭========================*/
-    serialport->close();
-
-    /*=========================界面显示清除=======================*/
-    ui->TextRxEdit->clear();                                             //清空发送区
-    ui->TextTxEdit->clear();                                             //清空接收区
-    ui->ChartRxEdit->clear();                                            //清空图表接收区
-    ui->ChartXYEdit->clear();                                            //清空采样区
-
-    /*===========================图表清除========================*/
-    datasPoints.clear();                                                 //清空数据点
-    Series->replace(datasPoints);                                        //清空图表
-    xNew=0;                                                              //最新点置零
-
-    /*=========================取消勾选状态=======================*/
-    ui->ChartMode->setCheckState(Qt::Unchecked);                         //取消勾选画图
-    ui->DataFrameMode->setCheckState(Qt::Unchecked);                     //取消勾选数据帧接收
-    ui->TimeSendMode->setCheckState(Qt::Unchecked);                      //取消勾选定时发送
-    /*=========================取消勾选状态=======================*/
-    RX_buf.clear();                                                      //清空接收缓存区
-    Rx_str="[接收]";                                                      //接收显示清空
-    tx_count=0;                                                          //发送计时清零
-    Tx_time_flag=0;                                                      //发送标志清零
-    chart_flag=0;                                                        //图表变量模式标志清零
-    chart_count=0;                                                       //图表更新计时清零
-    get_cursor_flag=0;                                                   //采样步骤清零
-    chart_updata_flag=0;                                                 //图表更新变量清零
-
-    /*=========================串口重新扫描=======================*/
-    Serial_Scan();                                                       //串口扫描
-}
-//清空
-void Widget::on_clearAllBt_1_clicked(){
-
-    /*===========================安全判断========================*/
-    if(ui==nullptr)return;
-    if(serialport==nullptr)return;
-    if(Series==nullptr)return;
-
-    /*=========================界面显示清除=======================*/
-    ui->TextRxEdit->clear();                                             //清空发送区
-    ui->TextTxEdit->clear();                                             //清空接收区
-    ui->ChartRxEdit->clear();                                            //清空图表接收区
-    ui->ChartXYEdit->clear();                                            //清空采样区
-
-    /*===========================图表清除========================*/
-    datasPoints.clear();                                                 //清空数据点
-    Series->replace(datasPoints);                                        //清空图表
-    xNew=0;                                                              //最新点置零
-}
-//清空
 void Widget::on_clearAllBt_clicked()
 {
-
-    /*===========================安全判断========================*/
-    if(ui==nullptr)return;
-    if(serialport==nullptr)return;
-    if(Series==nullptr)return;
-
-    /*=========================界面显示清除=======================*/
-    ui->TextRxEdit->clear();                                             //清空发送区
-    ui->TextTxEdit->clear();                                             //清空接收区
-    ui->ChartRxEdit->clear();                                            //清空图表接收区
-    ui->ChartXYEdit->clear();                                            //清空采样区
-
-    /*===========================图表清除========================*/
-    datasPoints.clear();                                                 //清空数据点
-    Series->replace(datasPoints);                                        //清空图表
-    xNew=0;                                                              //最新点置零
+    clearAllText();
+    m_chart.clear();
 }
-//清空接收区
+
+void Widget::on_clearAllBt_1_clicked()
+{
+    clearAllText();
+    m_chart.clear();
+}
+
 void Widget::on_ClearTextTxBt_clicked()
 {
     ui->TextRxEdit->clear();
 }
-//清空发送区
+
 void Widget::on_ClearTextRxBt_clicked()
 {
     ui->TextTxEdit->clear();
 }
-//清空图表
+
 void Widget::on_ClearChartBt_clicked()
 {
-    datasPoints.clear();
-    Series->replace(datasPoints);
-    xNew=0;                                                              //最新点置零
+    m_chart.clear();
 }
-//清空图表数据区
+
 void Widget::on_ClearChartRxBt_clicked()
 {
     ui->ChartRxEdit->clear();
 }
-//清空图表计算区
+
 void Widget::on_ClearChartChangeBt_clicked()
 {
     ui->ChartXYEdit->clear();
 }
 
-/*===========================================模式勾选函数================================================*/
-//图表模式勾选
-void Widget::on_ChartMode_checkStateChanged(const Qt::CheckState &arg1)
+void Widget::on_openBt_clicked()
 {
-    if(arg1==Qt::Checked){
-        chart_flag=1;
-        if(serialport->isOpen()==false){ui->DataFrameMode->setCheckState(Qt::Checked);}
-        if(ui->DataFrameMode->isChecked()==false){ui->ChartMode->setCheckState(Qt::Unchecked);}
-    }else{
-        chart_flag=0;
-    }
-}
-//定时发送勾选
-void Widget::on_TimeSendMode_checkStateChanged(const Qt::CheckState &arg1)
-{
-    if(arg1==Qt::Checked){
-        Tx_time_flag=1;
-        tx_count=0;
-        ui->IntervalTimeCount->setEnabled(false);
-    }else{
-        Tx_time_flag=0;
-        tx_count=0;
-        ui->IntervalTimeCount->setEnabled(true);
-    }
-}
-//数据帧接收
-void Widget::on_DataFrameMode_checkStateChanged(const Qt::CheckState &arg1)
-{
-    if(arg1==Qt::Checked){
-        dataForm_flag=1;
-        ui->RxformCb->setCurrentText("HEX");
-        ui->RxformCb->setEnabled(false);
-    }else{
-        ui->ChartMode->setCheckState(Qt::Unchecked);
-        dataForm_flag=0;
-        ui->RxformCb->setEnabled(true);
-    }
+    openSerial();
 }
 
+void Widget::on_openBt_1_clicked()
+{
+    openSerial();
+}
+
+void Widget::on_closeBt_clicked()
+{
+    closeSerial();
+}
+
+void Widget::on_closeBt_1_clicked()
+{
+    closeSerial();
+}
+
+void Widget::on_refreshBt_clicked()
+{
+    resetAllState();
+}
+
+void Widget::on_refreshBt_1_clicked()
+{
+    resetAllState();
+}
